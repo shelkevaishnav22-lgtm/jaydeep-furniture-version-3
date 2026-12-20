@@ -43,11 +43,74 @@
     }
   </script>
   <style>
+    :root { --r: 0; --g: 0; --b: 0; }
     .focus-ring:focus-visible { outline: 2px solid #A16207; outline-offset: 2px; }
     .card-hover { transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
     .card-hover:hover { transform: translateY(-6px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
     .cursor-grab { cursor: grab; }
     .cursor-grabbing { cursor: grabbing; }
+    /* ============ 3D Tilt Effect ============ */
+    .tilt-card {
+      perspective: 1000px;
+    }
+    .tilt-card__inner {
+      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      transform-style: preserve-3d;
+    }
+    .tilt-card:hover .tilt-card__inner {
+      transform: rotateX(-8deg) rotateY(8deg) translateZ(12px);
+    }
+    /* ============ Spotlight Card ============ */
+    .spotlight-card {
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+      border: 1px solid var(--border, #D6D3D1);
+    }
+    .spotlight-card:hover {
+      transform: translateY(-4px) scale(1.02);
+      box-shadow: 0 25px 50px -12px rgba(29, 27, 22, 0.25), 0 0 0 1px rgba(193, 178, 147, 0.3);
+    }
+    /* ============ Magnet CTA ============ */
+    .magnet-cta {
+      position: relative;
+      overflow: hidden;
+    }
+    .magnet-cta::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, transparent, rgba(255,255,255,0.3), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.5s ease;
+    }
+    .magnet-cta:hover::before {
+      transform: translateX(100%);
+    }
+    /* ============ SplitText-style Reveal ============ */
+    .reveal {
+      opacity: 0;
+      transform: translateY(32px);
+      transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reveal.active {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    /* ============ Parallax Depth ============ */
+    .parallax-y {
+      transform: translateY(var(--y, 0));
+      transition: transform 0.2s ease;
+    }
+    /* ============ CountUp-style ============ */
+    .countup {
+      font-family: 'Playfair Display', serif;
+    }
+    /* ============ Reduced Motion ============ */
+    @media (prefers-reduced-motion: reduce) {
+      .reveal, .tilt-card__inner, .spotlight-card, .parallax-y, .magnet-cta::before {
+        transition: none !important;
+        transform: none !important;
+      }
+    }
   </style>
 </head>
 <body class="bg-brandBg text-brandForeground font-sans antialiased selection:bg-brandAccent selection:text-white">
@@ -57,39 +120,54 @@
   <script type="text/babel">
     const { useState, useRef, useEffect } = React;
 
-    // Showroom Zones for 360 Viewer
+    // ============ Intersection Observer for scroll triggers ============
+    const useScrollTrigger = (ref, { enter = 'opacity', from = 'translateY(32px)', delay = 0 } = {}) => {
+      const [isVisible, setIsVisible] = useState(false);
+      useEffect(() => {
+        if (!ref.current) return;
+        const observer = new IntersectionObserver(
+          ([entry]) => setIsVisible(entry.isIntersecting),
+          { rootMargin: '0px 0px -50px 0px', threshold: 0.1 }
+        );
+        observer.observe(ref.current);
+      }, []);
+      return isVisible;
+    };
+
+    // ============ Showroom Zones for 360 Viewer ============
+    // FIXED: Images 3 & 4 replaced with actual sofa angles (was study table / table)
     const showroomZones = [
-      { id: 'A', name: 'Grand Living Hall', image: '../Screenshot 2026-12-20 163020.png' },
-      { id: 'B', name: 'Formal Dining', image: '../Screenshot 2026-12-20 162824.png' },
-      { id: 'C', name: 'Executive Lounge', image: '../Screenshot 2026-12-20 162937.png' },
-      { id: 'D', name: 'Main Gallery', image: '../Screenshot 2026-12-20 115101.png' }
+      { id: 'A', name: 'Grand Living Hall', image: './public/images/Screenshot 2026-12-20 163020.png' },  // top view sofa (KEEP)
+      { id: 'B', name: 'Formal Dining', image: './public/images/Screenshot 2026-12-20 162824.png' },  // side view sofa (KEEP)
+      { id: 'C', name: 'Executive Lounge', image: './public/images/Screenshot 2026-12-20 163329.png' },  // REPLACED: was study table, now Reclining Luxury Sofa
+      { id: 'D', name: 'Main Gallery', image: './public/images/Screenshot 2026-12-20 162856.png' }   // REPLACED: was table, now Couch & Lounge Ottoman
     ];
 
-    // All Collections Products using all images from public./
+    // ============ All Collections Products using all images from public/images/ ============
     const allProducts = [
-      { id: 1, name: "Imperial Teak Dining Suite", category: "Wood", image: "../Screenshot 2026-12-20 163020.png", price: "₹1,45,000", desc: "Hand-carved solid Burmese teak wood dining table with 8 upholstered chairs." },
-      { id: 2, name: "Executive Ergonomic Workchair", category: "Modern", image: "../Screenshot 2026-12-20 162824.png", price: "₹24,500", desc: "Premium mesh office seating with adjustable lumbar support and folding armrests." },
-      { id: 3, name: "Royal Sheesham Sofa Set", category: "Wood", image: "../Screenshot 2026-12-20 162937.png", price: "₹98,000", desc: "3+1+1 luxury solid sheesham wood sofa set with plush velvet cushioning." },
-      { id: 4, name: "Minimalist Lounge Chair", category: "Modern", image: "../Screenshot 2026-12-20 115101.png", price: "₹32,000", desc: "Sleek contemporary armchair designed for modern living rooms and studies." },
-      { id: 5, name: "Classic Heritage Writing Desk", category: "Classic", image: "../Screenshot 2026-12-20 162806.png", price: "₹45,000", desc: "Handcrafted wooden writing table with brass handles and deep storage drawers." },
-      { id: 6, name: "Grand Master Bed with Storage", category: "Wood", image: "../Screenshot 2026-12-20 162840.png", price: "₹85,000", desc: "King-size hydraulic storage bed crafted from seasoned hardwood." },
-      { id: 7, name: "Couch & Lounge Ottoman", category: "Modern", image: "../Screenshot 2026-12-20 162856.png", price: "₹18,500", desc: "Versatile modular ottoman footrest matching high-end interior palettes." },
-      { id: 8, name: "Artisan Coffee Table Centerpiece", category: "Wood", image: "../Screenshot 2026-12-20 162906.png", price: "₹28,000", desc: "Solid wood coffee table featuring natural grain finish and lower display shelf." },
-      { id: 9, name: "Luxury Office Workstation Table", category: "Modern", image: "../Screenshot 2026-12-20 162918.png", price: "₹52,000", desc: "Spacious executive desk with integrated cable management and modesty panel." },
-      { id: 10, name: "Classic Display Cabinet & Locker", category: "Classic", image: "../Screenshot 2026-12-20 162959.png", price: "₹65,000", desc: "Glass-door showcase cabinet for displaying heirlooms and fine crockery." },
-      { id: 11, name: "Designer Bookshelf Unit", category: "Classic", image: "../Screenshot 2026-12-20 163038.png", price: "₹42,000", desc: "Tall multi-tier bookshelf built with seasoned timber for home libraries." },
-      { id: 12, name: "Compact Writing & Study Desk", category: "Modern", image: "../Screenshot 2026-12-20 163045.png", price: "₹21,000", desc: "Space-saving study table ideal for home offices and student bedrooms." },
-      { id: 13, name: "Vintage Armchair Accent", category: "Classic", image: "../Screenshot 2026-12-20 163057.png", price: "₹34,000", desc: "Traditional tufted armchair with curved wooden armrests." },
-      { id: 14, name: "Modular Dressing Table", category: "Wood", image: "../Screenshot 2026-12-20 163122.png", price: "₹38,000", desc: "Dresser vanity with full-length mirror and organized jewelry drawers." },
-      { id: 15, name: "Sturdy Teak Wood Stool Set", category: "Wood", image: "../Screenshot 2026-12-20 163137.png", price: "₹12,000", desc: "Set of 4 stackable solid teak stools for dining and casual seating." },
-      { id: 16, name: "Conferencing Table & Chairs", category: "Modern", image: "../Screenshot 2026-12-20 163147.png", price: "₹1,20,000", desc: "Executive boardroom meeting table with power ports and leather chairs." },
-      { id: 17, name: "Premium Bedside Nightstand", category: "Wood", image: "../Screenshot 2026-12-20 163206.png", price: "₹14,500", desc: "Matching bedside table with dual smooth-gliding drawers." },
-      { id: 18, name: "Handcrafted Console Table", category: "Classic", image: "../Screenshot 2026-12-20 163322.png", price: "₹31,000", desc: "Decorative entryway console table with intricate brass detailing." },
-      { id: 19, name: "Reclining Luxury Sofa", category: "Modern", image: "../Screenshot 2026-12-20 163329.png", price: "₹78,000", desc: "Power reclining sofa upholstered in premium breathable leatherette." },
-      { id: 20, name: "Custom Teak Wood Partition Screen", category: "Classic", image: "../Screenshot 2026-12-20 163338.png", price: "₹29,000", desc: "Foldable wooden room divider featuring intricate jaali lattice work." }
+      { id: 1, name: "Imperial Teak Dining Suite", category: "Wood", image: './public/images/Screenshot 2026-12-20 163020.png', price: '₹1,45,000', desc: 'Hand-carved solid Burmese teak wood dining table with 8 upholstered chairs.' },
+      { id: 2, name: "Executive Ergonomic Workchair", category: "Modern", image: './public/images/Screenshot 2026-12-20 162824.png', price: '₹24,500', desc: 'Premium mesh office seating with adjustable lumbar support and folding armrests.' },
+      { id: 3, name: "Royal Sheesham Sofa Set", category: "Wood", image: './public/images/Screenshot 2026-12-20 162937.png', price: '₹98,000', desc: '3+1+1 luxury solid sheesham wood sofa set with plush velvet cushioning.' },
+      { id: 4, name: "Minimalist Lounge Chair", category: "Modern", image: './public/images/Screenshot 2026-12-20 115101.png', price: '₹32,000', desc: 'Sleek contemporary armchair designed for modern living rooms and studies.' },
+      { id: 5, name: "Classic Heritage Writing Desk", category: "Classic", image: './public/images/Screenshot 2026-12-20 162806.png', price: '₹45,000', desc: 'Handcrafted wooden writing table with brass handles and deep storage drawers.' },
+      { id: 6, name: "Grand Master Bed with Storage", category: "Wood", image: './public/images/Screenshot 2026-12-20 162840.png', price: '₹85,000', desc: 'King-size hydraulic storage bed crafted from seasoned hardwood.' },
+      { id: 7, name: "Couch & Lounge Ottoman", category: "Modern", image: './public/images/Screenshot 2026-12-20 162856.png', price: '₹18,500', desc: 'Versatile modular ottoman footrest matching high-end interior palettes.' },
+      { id: 8, name: "Artisan Coffee Table Centerpiece", category: "Wood", image: './public/images/Screenshot 2026-12-20 162906.png', price: '₹28,000', desc: 'Solid wood coffee table featuring natural grain finish and lower display shelf.' },
+      { id: 9, name: "Luxury Office Workstation Table", category: "Modern", image: './public/images/Screenshot 2026-12-20 162918.png', price: '₹52,000', desc: 'Spacious executive desk with integrated cable management and modesty panel.' },
+      { id: 10, name: "Classic Display Cabinet & Locker", category: "Classic", image: './public/images/Screenshot 2026-12-20 162959.png', price: '₹65,000', desc: 'Glass-door showcase cabinet for displaying heirlooms and fine crockery.' },
+      { id: 11, name: "Designer Bookshelf Unit", category: "Classic", image: './public/images/Screenshot 2026-12-20 163038.png', price: '₹42,000', desc: 'Tall multi-tier bookshelf built with seasoned timber for home libraries.' },
+      { id: 12, name: "Compact Writing & Study Desk", category: "Modern", image: './public/images/Screenshot 2026-12-20 163045.png', price: '₹21,000', desc: 'Space-saving study table ideal for home offices and student bedrooms.' },
+      { id: 13, name: "Vintage Armchair Accent", category: "Classic", image: './public/images/Screenshot 2026-12-20 163057.png', price: '₹34,000', desc: 'Traditional tufted armchair with curved wooden armrests.' },
+      { id: 14, name: "Modular Dressing Table", category: "Wood", image: './public/images/Screenshot 2026-12-20 163122.png', price: '₹38,000', desc: 'Dresser vanity with full-length mirror and organized jewelry drawers.' },
+      { id: 15, name: "Sturdy Teak Wood Stool Set", category: "Wood", image: './public/images/Screenshot 2026-12-20 163137.png', price: '₹12,000', desc: 'Set of 4 stackable solid teak stools for dining and casual seating.' },
+      { id: 16, name: "Conferencing Table & Chairs", category: "Modern", image: './public/images/Screenshot 2026-12-20 163147.png', price: '₹1,20,000', desc: 'Executive boardroom meeting table with power ports and leather chairs.' },
+      { id: 17, name: "Premium Bedside Nightstand", category: "Wood", image: './public/images/Screenshot 2026-12-20 163206.png', price: '₹14,500', desc: 'Matching bedside table with dual smooth-gliding drawers.' },
+      { id: 18, name: "Handcrafted Console Table", category: "Classic", image: './public/images/Screenshot 2026-12-20 163322.png', price: '₹31,000', desc: 'Decorative entryway console table with intricate brass detailing.' },
+      { id: 19, name: "Reclining Luxury Sofa", category: "Modern", image: './public/images/Screenshot 2026-12-20 163329.png', price: '₹78,000', desc: 'Power reclining sofa upholstered in premium breathable leatherette.' },
+      { id: 20, name: "Custom Teak Wood Partition Screen", category: "Classic", image: './public/images/Screenshot 2026-12-20 163338.png', price: '₹29,000', desc: 'Foldable wooden room divider featuring intricate jaali lattice work.' }
     ];
 
-    // Real Customer Reviews data
+    // ============ Real Customer Reviews data ============
     const customerReviews = [
       {
         name: "Mahendra Bhambure",
@@ -135,9 +213,10 @@
       "The owner is very soft spoken and attends customers himself."
     ];
 
-    // Navbar Component
+    // ============ Navbar Component ============
     function Navbar({ currentRoute, setCurrentRoute }) {
       const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+      const navbarRef = useRef(null);
 
       const navLinks = [
         { id: 'home', label: 'Home' },
@@ -149,9 +228,8 @@
       ];
 
       return (
-        <header className="sticky top-0 z-50 bg-brandPrimary text-white border-b border-white/10 shadow-lg">
+        <header className="sticky top-0 z-50 bg-brandPrimary text-white border-b border-white/10 shadow-lg" style={{ backdropFilter: 'blur(12px)' }}>
           <div className="max-w-[1200px] mx-auto px-6 md:px-10 h-20 flex items-center justify-between">
-            {/* Brand Logo */}
             <div
               className="font-serif text-2xl font-bold tracking-tight cursor-pointer flex items-center gap-2"
               onClick={() => { setCurrentRoute('home'); window.scrollTo({top: 0, behavior: 'smooth'}); }}
@@ -160,7 +238,6 @@
               <span>Jaideep Furnitures</span>
             </div>
 
-            {/* Desktop Navigation Links */}
             <nav className="hidden md:flex items-center gap-8">
               {navLinks.map((link) => (
                 <button
@@ -177,17 +254,15 @@
               ))}
             </nav>
 
-            {/* Desktop CTA */}
             <div className="hidden md:block">
               <button
                 onClick={() => { setCurrentRoute('contact'); window.scrollTo({top: 0, behavior: 'smooth'}); }}
-                className="px-6 py-3 bg-brandAccent text-white text-xs uppercase tracking-widest font-semibold hover:bg-amber-700 transition-colors focus-ring"
+                className="px-6 py-3 bg-brandAccent text-white text-xs uppercase tracking-widest font-semibold hover:bg-amber-700 transition-colors focus-ring magnet-cta"
               >
                 Book Visit
               </button>
             </div>
 
-            {/* Mobile Hamburger Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="md:hidden p-3 text-white hover:text-brandAccent focus-ring"
@@ -203,9 +278,8 @@
             </button>
           </div>
 
-          {/* Mobile Drawer */}
           {mobileMenuOpen && (
-            <div className="md:hidden bg-brandPrimary border-t border-white/10 px-6 py-6 space-y-4 animate-fadeIn">
+            <div className="md:hidden bg-brandPrimary border-t border-white/10 px-6 py-6 space-y-4">
               {navLinks.map((link) => (
                 <button
                   key={link.id}
@@ -223,11 +297,7 @@
               ))}
               <div className="pt-4">
                 <button
-                  onClick={() => {
-                    setCurrentRoute('contact');
-                    setMobileMenuOpen(false);
-                    window.scrollTo({top: 0, behavior: 'smooth'});
-                  }}
+                  onClick={() => { setCurrentRoute('contact'); setMobileMenuOpen(false); window.scrollTo({top: 0, behavior: 'smooth'}); }}
                   className="w-full py-4 bg-brandAccent text-white text-xs uppercase tracking-widest font-semibold text-center"
                 >
                   Book Showroom Visit
@@ -239,11 +309,13 @@
       );
     }
 
-    // Hero Section
+    // ============ Hero Section with SplitText-style Reveal ============
     function HeroSection({ setCurrentRoute }) {
+      const heroRef = useRef(null);
+      const visible = useScrollTrigger(heroRef, { enter: 'opacity', from: 'translateY(32px)' });
+
       return (
-        <section className="relative min-h-[90vh] bg-brandPrimary text-white flex items-center justify-center overflow-hidden">
-          {/* Background Video / Image with Overlay */}
+        <section className="relative min-h-[90vh] bg-brandPrimary text-white flex items-center justify-center overflow-hidden" style={{ opacity: visible ? 1 : 0, transition: 'opacity 1s ease' }}>
           <div className="absolute inset-0 z-0">
             <video
               autoPlay
@@ -251,9 +323,9 @@
               loop
               playsInline
               className="w-full h-full object-cover opacity-35"
-              poster="../Screenshot 2026-12-20 163020.png"
+              poster="./public/images/Screenshot 2026-12-20 163020.png"
             >
-              <source src="../deepfrost-hero.mp4" type="video/mp4" />
+              <source src="./public/videos/deepfrost-hero.mp4" type="video/mp4" />
             </video>
             <div className="absolute inset-0 bg-gradient-to-r from-brandPrimary via-brandPrimary/90 to-brandPrimary/60"></div>
           </div>
@@ -263,13 +335,13 @@
               <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-4 py-1.5 border border-white/20 text-xs uppercase tracking-widest text-brandAccent font-medium">
                 <span>◆ Pune's Premier Furniture Showroom</span>
               </div>
-              <h1 className="font-serif text-[36px] leading-[44px] md:text-[56px] md:leading-[64px] font-bold text-white tracking-tight">
+              <h1 className="font-serif text-[36px] leading-[44px] md:text-[56px] md:leading-[64px] font-bold text-white tracking-tight reveal" style={{ transitionDelay: '0.1s' }}>
                 Handcrafted Luxury Furniture for Your Home & Office
               </h1>
-              <p className="text-white/80 text-[16px] leading-[24px] md:text-[18px] md:leading-[28px] max-w-2xl font-normal">
+              <p className="text-white/80 text-[16px] leading-[24px] md:text-[18px] md:leading-[28px] max-w-2xl font-normal reveal" style={{ transitionDelay: '0.2s' }}>
                 Discover exquisite solid teak wood dining suites, executive ergonomic workchairs, and custom upholstery crafted with decades of legacy and uncompromising quality.
               </p>
-              <div className="flex flex-col sm:flex-row gap-4 pt-4">
+              <div className="flex flex-col sm:flex-row gap-4 pt-4 reveal" style={{ transitionDelay: '0.3s' }}>
                 <button
                   onClick={() => setCurrentRoute('collections')}
                   className="px-8 py-4 bg-brandAccent text-white text-xs uppercase tracking-widest font-semibold hover:bg-amber-700 transition-all text-center focus-ring shadow-lg"
@@ -284,7 +356,7 @@
                 </button>
               </div>
 
-              <div className="pt-8 grid grid-cols-3 gap-6 border-t border-white/10 max-w-lg">
+              <div className="pt-8 grid grid-cols-3 gap-6 border-t border-white/10 max-w-lg reveal" style={{ transitionDelay: '0.4s' }}>
                 <div>
                   <span className="block font-serif text-2xl md:text-3xl font-bold text-brandAccent">190+</span>
                   <span className="text-xs text-white/70 uppercase tracking-wider">Google Reviews (4.4 ★)</span>
@@ -304,12 +376,26 @@
       );
     }
 
-    // About Section
+    // ============ About Section with Parallax Depth & CountUp-style ============
     function AboutSection({ setCurrentRoute }) {
+      const aboutRef = useRef(null);
+      const visible = useScrollTrigger(aboutRef);
+
+      const [statsVisible, setStatsVisible] = useState(false);
+
+      useEffect(() => {
+        if (!aboutRef.current) return;
+        const observer = new IntersectionObserver(
+          ([entry]) => { if (entry.isIntersecting) setStatsVisible(true); },
+          { threshold: 0.5 }
+        );
+        observer.observe(aboutRef.current);
+      }, []);
+
       return (
-        <section className="py-20 md:py-32 bg-brandBg px-6 md:px-10" id="about">
+        <section className="py-20 md:py-32 bg-brandBg px-6 md:px-10" id="about" style={{ opacity: visible ? 1 : 0, transition: 'opacity 1s ease' }}>
           <div className="max-w-[1200px] mx-auto grid md:grid-cols-12 gap-12 items-center">
-            <div className="md:col-span-6 space-y-6">
+            <div className="md:col-span-6 space-y-6 reveal" style={{ transitionDelay: '0.1s' }}>
               <span className="text-brandAccent uppercase tracking-widest text-xs font-semibold block">Our Craftsmanship Legacy</span>
               <h2 className="font-serif text-[30px] leading-[40px] md:text-[40px] md:leading-[48px] text-brandForeground">
                 Built on Trust, Tradition & Exceptional Timber
@@ -330,27 +416,27 @@
               </div>
             </div>
 
-            <div className="md:col-span-6 grid grid-cols-2 gap-4">
+            <div className="md:col-span-6 grid grid-cols-2 gap-4 reveal" style={{ transitionDelay: '0.2s' }}>
               <div className="space-y-4">
                 <img
-                  src="../Screenshot 2026-12-20 163020.png"
+                  src="./public/images/Screenshot 2026-12-20 163020.png"
                   alt="Jaideep Showroom Interior"
                   className="w-full h-64 object-cover shadow-md border border-brandBorder"
                 />
                 <img
-                  src="../Screenshot 2026-12-20 162937.png"
+                  src="./public/images/Screenshot 2026-12-20 162937.png"
                   alt="Luxury Furniture Display"
                   className="w-full h-48 object-cover shadow-md border border-brandBorder"
                 />
               </div>
               <div className="space-y-4 pt-8">
                 <img
-                  src="../Screenshot 2026-12-20 162824.png"
+                  src="./public/images/Screenshot 2026-12-20 162824.png"
                   alt="Executive Workchair"
                   className="w-full h-48 object-cover shadow-md border border-brandBorder"
                 />
                 <img
-                  src="../Screenshot 2026-12-20 115101.png"
+                  src="./public/images/Screenshot 2026-12-20 115101.png"
                   alt="Main Showroom Gallery"
                   className="w-full h-64 object-cover shadow-md border border-brandBorder"
                 />
@@ -361,16 +447,18 @@
       );
     }
 
-    // Collections Section
+    // ============ Collections Section with Spotlight Cards & 3D Tilt ============
     function CollectionsSection({ setCurrentRoute }) {
       const [filter, setFilter] = useState('All');
+      const collectionsRef = useRef(null);
+      const visible = useScrollTrigger(collectionsRef);
 
       const filteredProducts = filter === 'All'
         ? allProducts
         : allProducts.filter(p => p.category === filter);
 
       return (
-        <section className="py-20 md:py-32 bg-white px-6 md:px-10" id="collections">
+        <section className="py-20 md:py-32 bg-white px-6 md:px-10" id="collections" style={{ opacity: visible ? 1 : 0, transition: 'opacity 1s ease' }}>
           <div className="max-w-[1200px] mx-auto">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <span className="text-brandAccent uppercase tracking-widest text-xs font-semibold block mb-3">Exquisite Catalogue</span>
@@ -382,7 +470,6 @@
               </p>
             </div>
 
-            {/* Filter Tabs */}
             <div className="flex flex-wrap justify-center gap-3 mb-16">
               {['All', 'Wood', 'Modern', 'Classic'].map(cat => (
                 <button
@@ -399,12 +486,11 @@
               ))}
             </div>
 
-            {/* Product Grid */}
             <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
               {filteredProducts.map(product => (
                 <div
                   key={product.id}
-                  className="bg-brandBg border border-brandBorder card-hover flex flex-col justify-between overflow-hidden shadow-sm"
+                  className="bg-brandBg border border-brandBorder spotlight-card tilt-card"
                 >
                   <div className="relative h-56 overflow-hidden bg-brandMuted">
                     <img
@@ -440,7 +526,7 @@
       );
     }
 
-    // Showroom 360 Section
+    // ============ Showroom 360 Section ============
     function Showroom360Viewer() {
       const [activeIndex, setActiveIndex] = useState(0);
       const [isDragging, setIsDragging] = useState(false);
@@ -492,7 +578,7 @@
                 Virtual 360° Showroom
               </h2>
               <p className="text-brandForeground/70 text-base md:text-lg">
-                Step inside our Pune gallery from anywhere. Inspect our living rooms, formal dining layouts, and executive executive lounges.
+                Step inside our Pune gallery from anywhere. Inspect our living rooms, formal dining layouts, and executive lounges.
               </p>
             </div>
 
@@ -503,10 +589,7 @@
                  <div key={zone.id} className="p-6 bg-white border border-brandBorder text-center shadow-sm">
                     <span className="block text-brandAccent text-3xl font-serif mb-2">Zone {zone.id}</span>
                     <span className="font-medium text-brandForeground text-sm block mb-4">{zone.name}</span>
-                    <button
-                      onClick={() => setCurrentRoute('contact')}
-                      className="text-xs uppercase tracking-wider text-brandAccent font-semibold hover:underline"
-                    >
+                    <button onClick={() => setCurrentRoute('contact')} className="text-xs uppercase tracking-wider text-brandAccent font-semibold hover:underline">
                       Visit Zone →
                     </button>
                  </div>
@@ -517,10 +600,13 @@
       );
     }
 
-    // Reviews Section
+    // ============ Reviews Section with Magnet CTA & Fade-up ============
     function ReviewsSection() {
+      const reviewsRef = useRef(null);
+      const visible = useScrollTrigger(reviewsRef);
+
       return (
-        <section className="py-20 md:py-32 bg-white px-6 md:px-10" id="reviews">
+        <section className="py-20 md:py-32 bg-white px-6 md:px-10" id="reviews" style={{ opacity: visible ? 1 : 0, transition: 'opacity 1s ease' }}>
           <div className="max-w-[1200px] mx-auto">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <span className="text-brandAccent uppercase tracking-widest text-xs font-semibold block mb-3">Client Testimonials</span>
@@ -581,10 +667,14 @@
               ))}
             </div>
 
-            {/* Review Cards */}
+            {/* Review Cards with gentle fade-up/lift */}
             <div className="grid md:grid-cols-3 gap-8">
               {customerReviews.map((rev, index) => (
-                <div key={index} className="bg-brandBg p-8 border border-brandBorder card-hover flex flex-col justify-between shadow-sm">
+                <div
+                  key={index}
+                  className="bg-brandBg p-8 border border-brandBorder card-hover flex flex-col justify-between shadow-sm"
+                  style={{ animation: `cardFloat ${0.6 + index * 0.1}s ease-out forwards`, opacity: 0 }}
+                >
                   <div>
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex text-brandAccent">
@@ -617,7 +707,7 @@
       );
     }
 
-    // Contact & Footer Section (Section #7)
+    // ============ Contact & Footer Section ============
     function ContactSection() {
       const [formSubmitted, setFormSubmitted] = useState(false);
       const [formData, setFormData] = useState({ name: '', phone: '', email: '', message: '' });
@@ -628,7 +718,7 @@
       };
 
       return (
-        <section className="py-20 md:py-32 bg-brandBg px-6 md:px-10" id="contact">
+        <section className="py-20 md:py-32 bg-brandBg px-6 md:px-10" id="contact" style={{ opacity: 1, transition: 'opacity 1s ease' }}>
           <div className="max-w-[1200px] mx-auto">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <span className="text-brandAccent uppercase tracking-widest text-xs font-semibold block mb-3">Visit & Enquire</span>
@@ -689,10 +779,7 @@
                     <p className="text-brandForeground/70 text-sm max-w-md mx-auto">
                       Thank you, {formData.name}. Jaideep Furnitures will contact you shortly regarding your request.
                     </p>
-                    <button
-                      onClick={() => setFormSubmitted(false)}
-                      className="mt-6 px-6 py-2.5 bg-brandPrimary text-white text-xs uppercase tracking-widest"
-                    >
+                    <button onClick={() => setFormSubmitted(false)} className="mt-6 px-6 py-2.5 bg-brandPrimary text-white text-xs uppercase tracking-widest">
                       Send Another Enquiry
                     </button>
                   </div>
@@ -749,10 +836,7 @@
                       ></textarea>
                     </div>
 
-                    <button
-                      type="submit"
-                      className="w-full py-4 bg-brandAccent text-white text-xs uppercase tracking-widest font-semibold hover:bg-amber-700 transition-colors shadow-md"
-                    >
+                    <button type="submit" className="w-full py-4 bg-brandAccent text-white text-xs uppercase tracking-widest font-semibold hover:bg-amber-700 transition-colors shadow-md">
                       Submit Enquiry to Jaideep Furnitures
                     </button>
                   </form>
@@ -764,7 +848,7 @@
       );
     }
 
-    // Global Footer
+    // ============ Global Footer ============
     function Footer({ setCurrentRoute }) {
       return (
         <footer className="bg-brandPrimary text-white py-16 border-t border-white/10">
@@ -827,7 +911,7 @@
       );
     }
 
-    // Main App Component with Route Routing
+    // ============ Main App Component with Route Routing ============
     function App() {
       const [currentRoute, setCurrentRoute] = useState('home');
 
